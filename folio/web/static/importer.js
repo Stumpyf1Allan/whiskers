@@ -28,7 +28,7 @@ async function vImport(el) {
       ${onAndroid() ? `<section class="panel"><h2>Your statements folder</h2>
         <p class="lede">The statements folder works on a computer. On the phone, tap the box above and choose the file from Downloads or Drive. If this phone follows a computer’s copy, import on the computer instead: the phone picks it up the next time it opens.</p>
       </section>` : `<section class="panel"><h2>Your statements folder</h2>
-        <p class="lede">Put each month’s downloads in this folder and press Refresh. Whatever Whiskers recognises goes in, and the file moves into “Filed”. Anything it can’t place stays put and is listed here. Nothing is ever deleted.</p>
+        <p class="lede">Put each month’s downloads in this folder and press Refresh. Whatever Whiskers recognises goes in, and the file moves into “Filed”. Anything it can’t place stays put and is listed here. Nothing is ever deleted. You can keep a folder for each account inside it: name each one exactly like the platform in Whiskers.</p>
         <dl class="kv"><dt>Folder</dt><dd class="small">${esc(inbox.folder)}${inbox.chosen ? '' : ' <span class="muted">(the usual place)</span>'}</dd>
           <dt>Waiting</dt><dd>${inbox.waiting.length ? inbox.waiting.map(f => `<div class="small">${esc(f)}</div>`).join('') : '<span class="muted">Nothing</span>'}</dd>
           <dt>Last read</dt><dd class="small">${last ? `${ago(last.at)}: ${plural(last.done.length, 'file')} in${last.already.length ? `, ${last.already.length} already in` : ''}${last.left.length ? `, ${last.left.length} left for you` : ''}` : 'Not yet'}</dd></dl>

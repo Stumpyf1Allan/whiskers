@@ -11,6 +11,11 @@ is plain what has already gone in. Nothing is ever deleted.
 The content decides what is new, not the filename: a renamed copy of a file already
 imported is recognised and filed without importing it twice (and the per-row
 fingerprints would make a second import harmless anyway).
+
+Files may also sit one folder down, in a folder per account. A folder named exactly like a
+platform in the app (letter case aside) says which platform its files belong to; any other
+folder's name is read along with the filename. Those files are filed in that folder's own
+"Filed".
 """
 
 from __future__ import annotations
@@ -45,6 +50,10 @@ Nothing is ever deleted.
 
 Leave the platform's own filename alone if you can: it usually names the
 platform, which is how {app} knows where the file belongs.
+
+You can also keep a folder for each account in here. Name each folder exactly
+as the platform is named in {app} (for example "Freetrade") and its files go
+to that platform, whatever they are called.
 """
 
 
@@ -121,19 +130,38 @@ README_NAME = "Read me.txt"
 MAX_FILE_BYTES = 25 * 1024 * 1024    # the same limit as the Import screen's upload
 
 
+def _readable(p: pathlib.Path) -> bool:
+    return (p.is_file() and p.suffix.lower() in SUFFIXES and p.name != README_NAME
+            and not p.name.startswith((".", "~$")))
+
+
 def waiting() -> list[pathlib.Path]:
-    """Files to read: never the folder's own Read me, nor the hidden and half-written files
-    other programs leave about (Excel's "~$" lock files, a download's ".part")."""
+    """Files to read, in the folder and one folder down (a folder per account, never "Filed"):
+    never the folder's own Read me, nor the hidden and half-written files other programs
+    leave about (Excel's "~$" lock files, a download's ".part")."""
     root = folder()
+    found = []
     try:
-        return sorted(p for p in root.iterdir() if p.is_file() and p.suffix.lower() in SUFFIXES
-                      and p.name != README_NAME and not p.name.startswith((".", "~$")))
+        for p in root.iterdir():
+            if p.is_dir() and p.name != FILED and not p.name.startswith("."):
+                try:
+                    found += [q for q in p.iterdir() if _readable(q)]
+                except OSError:
+                    pass
+            elif _readable(p):
+                found.append(p)
     except OSError:
         return []
+    return sorted(found, key=lambda p: (p.parent != root, str(p).lower()))
+
+
+def shown(path: pathlib.Path) -> str:
+    """The name a person sees: "Freetrade/activity.csv" for a file in an account's folder."""
+    return path.name if path.parent == folder(create=False) else f"{path.parent.name}/{path.name}"
 
 
 def _file_away(path: pathlib.Path, when: dt.date) -> pathlib.Path:
-    dest = folder() / FILED / f"{when:%Y-%m}"
+    dest = path.parent / FILED / f"{when:%Y-%m}"
     dest.mkdir(parents=True, exist_ok=True)
     target = dest / path.name
     n = 1
@@ -151,7 +179,13 @@ def import_waiting() -> dict:
     seen = _seen()
     today = dt.date.today()
     plats = db.rows("SELECT id, name, provider, institution FROM platforms WHERE provider NOT IN ('card')")
+    root = folder()
     for path in waiting():
+        sub = path.parent if path.parent != root else None
+        label = shown(path)
+        # A folder named exactly like a platform decides; any other folder's name is a hint.
+        named = next((p["id"] for p in plats if sub and p["name"].strip().lower() == sub.name.strip().lower()), None)
+        hint = f"{sub.name} - {path.name}" if sub else path.name
         try:
             too_big = path.stat().st_size > MAX_FILE_BYTES
         except OSError:
@@ -159,48 +193,48 @@ def import_waiting() -> dict:
         if too_big:
             # The Import screen refuses anything over 25 MB; a file dropped in the folder
             # gets the same limit, so one huge spreadsheet can't stall every Refresh.
-            left.append({"file": path.name, "why": "Too big to read (over 25 MB). Is it the right file?"})
+            left.append({"file": label, "why": "Too big to read (over 25 MB). Is it the right file?"})
             continue
         try:
             digest = digest_of(path)
         except OSError as e:
-            left.append({"file": path.name, "why": f"Couldn't be read: {e}"})
+            left.append({"file": label, "why": f"Couldn't be read: {e}"})
             continue
         if digest in seen:
             try:
                 _file_away(path, today)
             except OSError:
                 pass
-            already.append({"file": path.name, "when": seen[digest].get("at")})
+            already.append({"file": label, "when": seen[digest].get("at")})
             continue
         try:
             raw = path.read_bytes()
-            rep = inv.analyse(raw, path.name)
+            rep = inv.analyse(raw, hint)
         except Exception as e:
-            left.append({"file": path.name, "why": str(e)})
+            left.append({"file": label, "why": str(e)})
             continue
         if rep["kind"] not in ("freetrade", "trading212", "holdings"):
-            left.append({"file": path.name, "why": rep.get("warnings", [None])[0] if rep.get("warnings")
+            left.append({"file": label, "why": rep.get("warnings", [None])[0] if rep.get("warnings")
                          else "Not an investment file the app can read on its own. Use the Import screen."})
             continue
-        pid = rep.get("suggested_platform")
+        pid = named or rep.get("suggested_platform")
         if not pid:
-            left.append({"file": path.name, "why": f"{rep['label']}, but the filename doesn't say which platform "
-                                                   "it belongs to. Import it from the Import screen, or rename it "
-                                                   "to include the platform's name."})
+            left.append({"file": label, "why": f"{rep['label']}, but the filename doesn't say which platform "
+                                                   "it belongs to. Import it from the Import screen, or put it in a "
+                                                   "folder named like the platform."})
             continue
         try:
             out = inv.commit(rep["token"], pid)
         except Exception as e:
-            left.append({"file": path.name, "why": str(e)})
+            left.append({"file": label, "why": str(e)})
             continue
         name = next((p["name"] for p in plats if p["id"] == pid), "a platform")
-        seen[digest] = {"at": db.now(), "file": path.name, "platform": name}
+        seen[digest] = {"at": db.now(), "file": label, "platform": name}
         try:
             _file_away(path, today)
         except OSError:
             pass
-        done.append({"file": path.name, "platform": name, "kind": rep["kind"],
+        done.append({"file": label, "platform": name, "kind": rep["kind"],
                      "summary": out})
     db.set_meta("inbox_seen", seen)
     state = {"at": db.now(), "done": done, "already": already, "left": left}
@@ -210,7 +244,7 @@ def import_waiting() -> dict:
 
 def status() -> dict:
     p = folder(create=False)
-    return {"folder": str(p), "exists": p.exists(), "waiting": [x.name for x in waiting()] if p.exists() else [],
+    return {"folder": str(p), "exists": p.exists(), "waiting": [shown(x) for x in waiting()] if p.exists() else [],
             "last": db.get_meta("inbox_last"), "default": str(default_folder()),
             "chosen": bool(str(config.settings.get("statements_folder") or "").strip())}
 

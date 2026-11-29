@@ -822,3 +822,23 @@ def test_the_statements_folder_skips_a_file_too_big_to_read(tmp_path, monkeypatc
     out = inbox.import_waiting()
     assert [x["file"] for x in out["left"]] == ["huge holdings.csv"] and "Too big" in out["left"][0]["why"]
     assert (folder / "huge holdings.csv").exists()
+
+
+def test_the_statements_folder_reads_a_folder_per_account(tmp_path):
+    folder = tmp_path / "statements"
+    config.settings.update({"statements_folder": str(folder)})
+    pid = add_platform("Hargreaves Lansdown ISA", "other")
+    add_platform("AJ Bell SIPP", "other")
+    inbox.folder()
+    (folder / "Hargreaves Lansdown ISA").mkdir()
+    (folder / "Hargreaves Lansdown ISA" / "holdings.csv").write_bytes(inv.sample_holdings_csv())
+    (folder / "Odds and ends").mkdir()
+    (folder / "Odds and ends" / "mystery.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+    assert inbox.status()["waiting"] == ["Hargreaves Lansdown ISA/holdings.csv", "Odds and ends/mystery.csv"]
+    out = inbox.import_waiting()
+    assert [d["file"] for d in out["done"]] == ["Hargreaves Lansdown ISA/holdings.csv"]
+    assert [x["file"] for x in out["left"]] == ["Odds and ends/mystery.csv"]
+    assert db.scalar("SELECT COUNT(*) FROM positions WHERE platform_id=?", (pid,)) == 3
+    # filed inside the account's own folder, and its "Filed" is never read again
+    assert list((folder / "Hargreaves Lansdown ISA" / "Filed").rglob("holdings.csv"))
+    assert inbox.status()["waiting"] == ["Odds and ends/mystery.csv"]
