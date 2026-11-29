@@ -615,7 +615,7 @@ function lensBody(v) {
       <p class="small" style="margin-top:6px;color:var(--mon-ink)">${share}</p></div>
     </div>
     ${verdict ? `<p class="small" style="margin:6px 0 0;color:var(--mon-ink)"><b>${verdict}</b></p>` : ''}
-    <h3 class="small" style="margin:14px 0 2px">${v.key === 'portfolio' ? 'Lights' : 'Market lights'} <span class="muted" style="font-weight:normal">· ${v.key === 'portfolio' ? 'your holdings and sleeves' : 'prices'}, updated on every refresh</span></h3>
+    <h3 class="small" style="margin:14px 0 2px">${v.key === 'portfolio' ? 'Lights' : 'Market lights'}</h3>
     ${why ? `<p class="tiny muted" style="margin:0 0 6px">${why}</p>` : ''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px">${lights || '<span class="small muted">No readings yet.</span>'}</div>
     ${sigs.length ? `<h3 class="small" style="margin:14px 0 2px">Your ${esc(isMainAI ? 'AI' : v.key === 'market' ? 'market' : what)} signals: ${fired} of ${sigs.length} firing <span class="muted" style="font-weight:normal">· ${manual.length ? 'business numbers you enter by hand' : 'from your playbook'}</span></h3>
