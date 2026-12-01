@@ -2310,7 +2310,7 @@ function cashPanel(d) {
     const foreign = x.currency && x.currency !== 'GBP';
     const native = foreign ? x.cash_native : x.cash;
     const codi = x.scheme === 'CoDI' && known(x.cash_native) ? ` CoDI covers R100,000 per bank: ${x.cash_native > 100000 ? `<span class="warnline">R${Math.round(x.cash_native - 100000).toLocaleString('en-GB')} over</span>` : 'all of it covered'}.` : '';
-    return `<tr><td><b>${esc(x.name)}</b>${foreign ? ` <span class="chip">${esc(x.currency)}</span>` : ''}<div class="tiny muted">${x.cash_as_of ? `${auto ? 'From Monzo, ' : 'Updated '}${ago(x.cash_as_of)}` : 'No balance yet'}${foreign ? (x.fx_missing ? ' <span class="warnline">No exchange rate yet: press Refresh. Left out of totals until then.</span>' : `, ${money(x.cash)} at today\u2019s rate.`) : ''}${codi}${x.last_error ? ` <span class="warnline">${esc(x.last_error)}</span>` : ''}</div></td>
+    return `<tr><td><b>${esc(x.name)}</b>${foreign ? ` <span class="chip">${esc(x.currency)}</span>` : ''}<div class="tiny muted">${x.cash_as_of ? `${auto ? 'From Monzo, ' : x.cash_source === 'statement' ? 'From a statement, ' : 'Updated '}${ago(x.cash_as_of)}` : 'No balance yet'}${foreign ? (x.fx_missing ? ' <span class="warnline">No exchange rate yet: press Refresh. Left out of totals until then.</span>' : `, ${money(x.cash)} at today\u2019s rate.`) : ''}${codi}${x.last_error ? ` <span class="warnline">${esc(x.last_error)}</span>` : ''}</div></td>
       <td class="r">${auto ? `<span class="fig">${money(x.cash)}</span>` : `<input type="number" step="0.01" id="bank-${x.id}" value="${known(native) ? native : ''}" style="width:130px" aria-label="Balance for ${esc(x.name)} in ${esc(x.currency || 'GBP')}">`}</td>
       <td><input type="checkbox" data-act="bank-instant" data-id="${x.id}" ${x.instant ? 'checked' : ''} aria-label="${esc(x.name)} is instant access"></td>
       <td><input type="checkbox" data-act="bank-plan" data-id="${x.id}" ${x.in_plan ? 'checked' : ''} aria-label="Count ${esc(x.name)} in my plan"></td>
@@ -2318,7 +2318,7 @@ function cashPanel(d) {
         : `${monzoish ? `<button class="btn small" data-act="monzo-connect" data-id="${x.id}">Connect automatically</button> ` : ''}<button class="btn small" data-act="bank-save" data-id="${x.id}">Save</button>`}
         <button class="btn small ghost danger" data-act="bank-del" data-id="${x.id}" data-name="${esc(x.name)}">Remove</button></td></tr>`;
   };
-  const cardRow = x => `<tr><td><b>${esc(x.name)}</b><div class="tiny muted">${x.cash_as_of ? `Updated ${ago(x.cash_as_of)}` : 'Nothing entered yet'}</div></td>
+  const cardRow = x => `<tr><td><b>${esc(x.name)}</b><div class="tiny muted">${x.cash_as_of ? `${x.cash_source === 'statement' ? 'From a statement, ' : 'Updated '}${ago(x.cash_as_of)}` : 'Nothing entered yet'}</div></td>
       <td class="r"><input type="number" step="0.01" min="0" id="card-${x.id}" value="${known(x.cash) ? Math.abs(x.cash) : ''}" style="width:130px" aria-label="Owed on ${esc(x.name)}"></td>
       <td class="r nowrap"><button class="btn small" data-act="card-save" data-id="${x.id}">Save</button>
         <button class="btn small ghost danger" data-act="bank-del" data-id="${x.id}" data-name="${esc(x.name)}">Remove</button></td></tr>`;

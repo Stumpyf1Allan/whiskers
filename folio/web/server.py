@@ -955,14 +955,19 @@ def _sync_brokers():
             sync.pull()
         except sync.SyncError as e:
             store.JOB["errors"].append({"key": "Your shared copy", "message": str(e)})
+    try:
+        if trading212.drop_file_rows():
+            sync.after_change()      # the duplicates are gone from the other devices too
+    except Exception as e:
+        store.JOB["errors"].append({"key": "Trading 212", "message": str(e)})
     if not (config.android() and sync.role()):
         store.JOB.update(current="Your statements folder")
         try:
             got = inbox.import_waiting()
             for left in got["left"]:
                 store.JOB["errors"].append({"key": left["file"], "message": left["why"]})
-            if got["done"]:
-                sync.after_change()  # imported trades are real changes: the others get them
+            if got["done"] or any(b["used"] for b in got["balances"]):
+                sync.after_change()  # imported trades and balances are real changes: the others get them
         except Exception as e:
             store.JOB["errors"].append({"key": "Statements folder", "message": str(e)})
     freetrade.rebuild_all()          # bills that matured since the last import drop out

@@ -39,7 +39,7 @@ hiddenimports = ["sqlite3", "webbrowser", "json", "csv", "_cffi_backend", "cffi"
                  # 1.1's modules are imported inside functions; named here so no build can miss one
                  "folio.web.routes2", "folio.importers", "folio.importers.investments",
                  "folio.importers.readers", "folio.importers.mapping", "folio.importers.profiles",
-                 "folio.importers.pdfstatement", "folio.institutions", "folio.institutions.registry",
+                 "folio.importers.pdfstatement", "folio.importers.balances", "folio.institutions", "folio.institutions.registry",
                  "folio.institutions.websites", "folio.inbox", "folio.reminders", "folio.engine.sections",
                  "folio.engine.builder", "folio.engine.themes", "folio.engine.xray",
                  # 1.2: the Overview's News

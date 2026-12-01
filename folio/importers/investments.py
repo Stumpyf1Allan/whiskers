@@ -346,7 +346,7 @@ def commit(token: str, platform_id: int, as_of: str | None = None, columns: dict
         out = freetrade.import_csv(plat["id"], raw)
         out["cash_estimate"] = freetrade.cash_estimate(plat["id"])
     elif kind == "trading212":
-        if trading212.credentials(plat["id"]):
+        if trading212.key_stored(plat["id"]):
             raise ImportError_(f"{plat['name']} updates itself from Trading 212, so its file isn't needed "
                                "(importing it as well would count every trade twice).")
         out = import_t212(plat["id"], read_table(raw, filename))

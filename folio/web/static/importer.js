@@ -28,10 +28,12 @@ async function vImport(el) {
       ${onAndroid() ? `<section class="panel"><h2>Your statements folder</h2>
         <p class="lede">The statements folder works on a computer. On the phone, tap the box above and choose the file from Downloads or Drive. If this phone follows a computer’s copy, import on the computer instead: the phone picks it up the next time it opens.</p>
       </section>` : `<section class="panel"><h2>Your statements folder</h2>
-        <p class="lede">Put each month’s downloads in this folder and press Refresh. Whatever Whiskers recognises goes in, and the file moves into “Filed”. Anything it can’t place stays put and is listed here. Nothing is ever deleted. You can keep a folder for each account inside it: name each one exactly like the platform in Whiskers.</p>
+        <p class="lede">Put each month’s downloads in this folder and press Refresh. Investment files Whiskers recognises go in and move into “Filed”. From HSBC, Barclaycard and Spring statements it takes the closing balance, if it is newer than the one you typed, and leaves the file where it is. Files it has no use for are left alone too. Anything it can’t place stays put and is listed here. Nothing is ever deleted. You can keep a folder for each account inside it: name each one exactly like the platform or account in Whiskers.</p>
         <dl class="kv"><dt>Folder</dt><dd class="small">${esc(inbox.folder)}${inbox.chosen ? '' : ' <span class="muted">(the usual place)</span>'}</dd>
           <dt>Waiting</dt><dd>${inbox.waiting.length ? inbox.waiting.map(f => `<div class="small">${esc(f)}</div>`).join('') : '<span class="muted">Nothing</span>'}</dd>
-          <dt>Last read</dt><dd class="small">${last ? `${ago(last.at)}: ${plural(last.done.length, 'file')} in${last.already.length ? `, ${last.already.length} already in` : ''}${last.left.length ? `, ${last.left.length} left for you` : ''}` : 'Not yet'}</dd></dl>
+          <dt>Last read</dt><dd class="small">${last ? `${ago(last.at)}: ${plural(last.done.length, 'file')} in${last.already.length ? `, ${last.already.length} already in` : ''}${last.left.length ? `, ${last.left.length} left for you` : ''}` : 'Not yet'}</dd>
+          ${last && (last.balances || []).some(x => x.used) ? `<dt>Balances</dt><dd>${last.balances.filter(x => x.used).map(x => `<div class="small"><span class="up">✓</span> ${esc(x.platform)}: ${money(x.balance)} on ${fmtDate(x.as_of)} <span class="muted">(${esc(x.file)})</span></div>`).join('')}</dd>` : ''}
+          ${last && (last.skipped || []).length ? `<dt>Not needed</dt><dd class="small muted"><details><summary>${plural(last.skipped.length, 'file')} left alone</summary>${last.skipped.map(f => `<div>${esc(f)}</div>`).join('')}</details></dd>` : ''}</dl>
         ${last && last.left.length ? `<div class="stack" style="gap:6px;margin-top:10px">${last.left.map(x => `<div class="small"><b>${esc(x.file)}</b>: <span class="warnline">${esc(x.why)}</span></div>`).join('')}</div>` : ''}
         ${last && last.done.length ? `<div class="stack" style="gap:4px;margin-top:10px">${last.done.map(x => `<div class="small"><span class="up">✓</span> ${esc(x.file)} → ${esc(x.platform)}</div>`).join('')}</div>` : ''}
         <div class="row wrap" style="margin-top:12px">${onAndroid() ? '' : '<button class="btn" data-act="inbox-open">Open the folder</button>'}<button class="btn" data-act="inbox-read">Read it now</button><button class="btn ghost" data-act="inbox-change">Use a different folder</button></div>
@@ -207,6 +209,8 @@ async function afterRefresh(st) {
     const last = ib.last;
     if (last && st && st.started && String(last.at) >= String(st.started)) {
       if (last.done.length) toast(`From your statements folder: ${last.done.map(x => `${x.file} → ${x.platform}`).join('; ')}.`);
+      const bal = (last.balances || []).filter(x => x.used);
+      if (bal.length) toast(`New balance from a statement: ${bal.map(x => x.platform).join(', ')}.`);
       if (last.left.length) toast(`${plural(last.left.length, 'file')} in your statements folder need${last.left.length === 1 ? 's' : ''} you. Settings, Import a file, says why.`, true);
     }
   } catch { /* the toast is a courtesy */ }

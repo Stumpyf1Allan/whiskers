@@ -51,7 +51,7 @@ Only two branches live on GitHub:
 | `android/` | The Android app (`android/RELEASE.md`) |
 | `build/` | `whiskers.spec` (PyInstaller: add new modules to `hiddenimports`), `build_windows.bat`, `build_macos.sh` |
 | `.github/workflows/` | `release.yml` (Windows and Mac builds for a `v*` tag), `android.yml` (phone build on a push to `main` touching `folio/` or `android/`). Every action is pinned to a commit SHA |
-| `tests/` | pytest: `test_whiskers.py` (core), `test_sections.py` (1.1), `test_news.py` (1.2), `test_briefing.py` (1.3), `test_sync.py` (1.4 two-way sync), `test_updates.py` (updates and self-update) |
+| `tests/` | pytest: `test_whiskers.py` (core), `test_sections.py` (1.1), `test_news.py` (1.2), `test_briefing.py` (1.3), `test_sync.py` (1.4 two-way sync), `test_updates.py` (updates and self-update), `test_balances.py` (1.4.6 statement balances) |
 
 ## Running and testing
 
