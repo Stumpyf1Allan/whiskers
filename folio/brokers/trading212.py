@@ -77,6 +77,28 @@ def save_credentials(platform_id: int, key: str, secret: str) -> None:
                                            "api_secret": (secret or "").strip()})
 
 
+def key_stored(platform_id: int) -> bool:
+    """A key is kept for this platform, whether or not it can be unlocked just now. Used to
+    refuse its files: a key that fails to unlock for a moment must not let one in twice."""
+    return bool(db.one("SELECT 1 FROM vault WHERE ref=?", (_vault_ref(platform_id),)))
+
+
+def drop_file_rows() -> int:
+    """Take out rows a Trading 212 file brought into an account that also has a key. The key
+    brings the whole history itself, so a file's rows there are every trade counted twice.
+    (1.4.5 and earlier let one in from the statements folder.) Returns how many went."""
+    gone = 0
+    with db.tx() as c:
+        for p in c.execute("SELECT id FROM platforms WHERE provider='trading212'").fetchall():
+            if not c.execute("SELECT 1 FROM vault WHERE ref=?", (_vault_ref(p["id"]),)).fetchone():
+                continue
+            for table in ("trades", "dividends", "cash_moves"):
+                gone += c.execute(f"DELETE FROM {table} WHERE platform_id=? AND source='csv'",  # nosec B608  # fixed names
+                                  (p["id"],)).rowcount
+            gone += c.execute("DELETE FROM positions WHERE platform_id=? AND source='csv'", (p["id"],)).rowcount
+    return gone
+
+
 def forget_credentials(platform_id: int) -> None:
     security.drop(_vault_ref(platform_id))
 

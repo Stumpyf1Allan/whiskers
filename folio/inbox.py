@@ -29,6 +29,7 @@ import shutil
 import sys
 
 from . import config, db
+from .importers import balances
 
 FOLDER_NAME = "Statements to import"
 FILED = "Filed"
@@ -172,19 +173,65 @@ def _file_away(path: pathlib.Path, when: dt.date) -> pathlib.Path:
     return target
 
 
+def _bank_account(found: dict, sub: pathlib.Path | None, plats: list) -> tuple[int | None, str | None]:
+    """Which cash account or card a statement belongs to: (platform id, or None with why)."""
+    kind = "card" if found["card"] else "bank"
+    mine = [p for p in plats if p["provider"] == kind]
+    if sub:
+        named = [p for p in mine if p["name"].strip().lower() == sub.name.strip().lower()]
+        if named:
+            return named[0]["id"], None
+    words = balances.KEYWORDS[found["bank"]]
+    hits = [p for p in mine if any(w in f"{p['name']} {p['institution'] or ''}".lower() for w in words)]
+    if len(hits) == 1:
+        return hits[0]["id"], None
+    if not hits:
+        return None, None                # no such account in Whiskers: nothing to update
+    return None, ("More than one account could be this one. Put its statements in a folder "
+                  "named exactly like the account in Whiskers.")
+
+
+def _apply_balance(pid: int, found: dict) -> bool:
+    """Use the statement's balance if it is newer than what Whiskers has (typed or read)."""
+    row = db.one("SELECT cash_as_of, cash_source FROM platforms WHERE id=?", (pid,))
+    if not row or row["cash_source"] == "api":      # a connected bank keeps itself up to date
+        return False
+    if row["cash_as_of"] and str(row["cash_as_of"])[:10] >= found["as_of"]:
+        return False
+    db.execute("UPDATE platforms SET cash=?, cash_as_of=?, cash_source='statement' WHERE id=?",
+               (found["balance"], found["as_of"] + " 23:59:59", pid))
+    return True
+
+
+def _keyed_t212(pid) -> bool:
+    from .brokers import trading212
+    return bool(pid) and trading212.key_stored(pid)
+
+
 def import_waiting() -> dict:
-    """Run on Refresh. Returns what went in, what was already in, and what was left."""
+    """Run on Refresh. Returns what went in, what was already in, what was left for a person,
+    the balances read from bank and card statements, and how many files weren't needed.
+
+    Bank and card statements stay where they are (their balance is all Whiskers takes), and
+    so do files Whiskers has no use for: both are remembered by their content, so they are
+    read once, not on every Refresh. A file it couldn't use is looked at again after an
+    update, in case the new version can."""
     from .importers import investments as inv
-    done, already, left = [], [], []
+    done, already, left, read, skipped = [], [], [], [], []
     seen = _seen()
     today = dt.date.today()
-    plats = db.rows("SELECT id, name, provider, institution FROM platforms WHERE provider NOT IN ('card')")
+    plats = db.rows("SELECT id, name, provider, institution FROM platforms")
+    invest = [p for p in plats if p["provider"] not in ("card", "bank")]
     root = folder()
+
+    def remember(digest, label, kind, **extra):
+        seen[digest] = {"at": db.now(), "file": label, "kind": kind, "v": config.APP_VERSION, **extra}
+
     for path in waiting():
         sub = path.parent if path.parent != root else None
         label = shown(path)
         # A folder named exactly like a platform decides; any other folder's name is a hint.
-        named = next((p["id"] for p in plats if sub and p["name"].strip().lower() == sub.name.strip().lower()), None)
+        named = next((p["id"] for p in invest if sub and p["name"].strip().lower() == sub.name.strip().lower()), None)
         hint = f"{sub.name} - {path.name}" if sub else path.name
         try:
             too_big = path.stat().st_size > MAX_FILE_BYTES
@@ -200,24 +247,56 @@ def import_waiting() -> dict:
         except OSError as e:
             left.append({"file": label, "why": f"Couldn't be read: {e}"})
             continue
-        if digest in seen:
+        before = seen.get(digest)
+        if before and before.get("kind") in ("balance", "skipped"):
+            if before.get("kind") == "balance" and not before.get("platform") and before.get("bank"):
+                # Read before any account matched it: try again, from what was kept.
+                pid, why = _bank_account(before, path.parent if path.parent != root else None, plats)
+                if pid:
+                    used = _apply_balance(pid, before)
+                    before["platform"] = next(p["name"] for p in plats if p["id"] == pid)
+                    read.append({"file": label, "platform": before["platform"], "balance": before["balance"],
+                                 "as_of": before["as_of"], "used": used})
+                continue
+            if before.get("kind") == "balance" or before.get("v") == config.APP_VERSION:
+                continue                 # read before and left in place on purpose
+        elif before:
             try:
                 _file_away(path, today)
             except OSError:
                 pass
-            already.append({"file": label, "when": seen[digest].get("at")})
+            already.append({"file": label, "when": before.get("at")})
             continue
         try:
             raw = path.read_bytes()
-            rep = inv.analyse(raw, hint)
-        except Exception as e:
-            left.append({"file": label, "why": str(e)})
+        except OSError as e:
+            left.append({"file": label, "why": f"Couldn't be read: {e}"})
             continue
+        found = balances.read(raw, path.name)
+        if found:
+            pid, why = _bank_account(found, sub, plats)
+            if why:
+                left.append({"file": label, "why": why})
+                continue
+            used = bool(pid) and _apply_balance(pid, found)
+            name = next((p["name"] for p in plats if p["id"] == pid), None)
+            remember(digest, label, "balance", platform=name, **found)
+            read.append({"file": label, "platform": name, "balance": found["balance"],
+                         "as_of": found["as_of"], "used": used})
+            continue
+        try:
+            rep = inv.analyse(raw, hint)
+        except Exception:
+            rep = {"kind": None}
         if rep["kind"] not in ("freetrade", "trading212", "holdings"):
-            left.append({"file": label, "why": rep.get("warnings", [None])[0] if rep.get("warnings")
-                         else "Not an investment file the app can read on its own. Use the Import screen."})
+            remember(digest, label, "skipped")          # a bank export, a summary, a PDF letter
+            skipped.append(label)
             continue
         pid = named or rep.get("suggested_platform")
+        if rep["kind"] == "trading212" and _keyed_t212(pid):
+            remember(digest, label, "skipped")          # that account updates itself by its key
+            skipped.append(label)
+            continue
         if not pid:
             left.append({"file": label, "why": f"{rep['label']}, but the filename doesn't say which platform "
                                                    "it belongs to. Import it from the Import screen, or put it in a "
@@ -237,14 +316,36 @@ def import_waiting() -> dict:
         done.append({"file": label, "platform": name, "kind": rep["kind"],
                      "summary": out})
     db.set_meta("inbox_seen", seen)
-    state = {"at": db.now(), "done": done, "already": already, "left": left}
+    newest = {}
+    for b in read:                       # several months at once: say only which one stands
+        if b["used"] and b["as_of"] >= newest.get(b["platform"], ""):
+            newest[b["platform"]] = b["as_of"]
+    for b in read:
+        b["used"] = b["used"] and b["as_of"] == newest.get(b["platform"])
+    state = {"at": db.now(), "done": done, "already": already, "left": left, "balances": read,
+             "skipped": skipped}
     db.set_meta("inbox_last", state)
     return state
 
 
+def pending() -> list[pathlib.Path]:
+    """The files in the folder Whiskers hasn't dealt with yet (statements it has read and files
+    it has no use for stay in the folder, so `waiting()` alone would always list them)."""
+    seen = _seen()
+    out = []
+    for p in waiting():
+        try:
+            e = seen.get(digest_of(p))
+        except OSError:
+            e = None
+        if not e or (e.get("kind") == "skipped" and e.get("v") != config.APP_VERSION):
+            out.append(p)
+    return out
+
+
 def status() -> dict:
     p = folder(create=False)
-    return {"folder": str(p), "exists": p.exists(), "waiting": [shown(x) for x in waiting()] if p.exists() else [],
+    return {"folder": str(p), "exists": p.exists(), "waiting": [shown(x) for x in pending()] if p.exists() else [],
             "last": db.get_meta("inbox_last"), "default": str(default_folder()),
             "chosen": bool(str(config.settings.get("statements_folder") or "").strip())}
 

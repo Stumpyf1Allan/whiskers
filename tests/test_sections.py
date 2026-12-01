@@ -296,7 +296,7 @@ def test_the_statements_folder_imports_what_it_can_place_and_leaves_the_rest(tmp
     (folder / "mystery.csv").write_text("a,b\n1,2\n", encoding="utf-8")
     out = inbox.import_waiting()
     assert [d["file"] for d in out["done"]] == ["hargreaves holdings.csv"]
-    assert [x["file"] for x in out["left"]] == ["mystery.csv"]
+    assert out["left"] == [] and out["skipped"] == ["mystery.csv"]     # 1.4.6: no use to Whiskers, left alone quietly
     assert (folder / "mystery.csv").exists() and not (folder / "hargreaves holdings.csv").exists()
     assert db.scalar("SELECT COUNT(*) FROM positions WHERE platform_id=?", (pid,)) == 3
     # the same file again, renamed: recognised by its contents and filed, not imported twice
@@ -837,8 +837,8 @@ def test_the_statements_folder_reads_a_folder_per_account(tmp_path):
     assert inbox.status()["waiting"] == ["Hargreaves Lansdown ISA/holdings.csv", "Odds and ends/mystery.csv"]
     out = inbox.import_waiting()
     assert [d["file"] for d in out["done"]] == ["Hargreaves Lansdown ISA/holdings.csv"]
-    assert [x["file"] for x in out["left"]] == ["Odds and ends/mystery.csv"]
+    assert out["skipped"] == ["Odds and ends/mystery.csv"]
     assert db.scalar("SELECT COUNT(*) FROM positions WHERE platform_id=?", (pid,)) == 3
     # filed inside the account's own folder, and its "Filed" is never read again
     assert list((folder / "Hargreaves Lansdown ISA" / "Filed").rglob("holdings.csv"))
-    assert inbox.status()["waiting"] == ["Odds and ends/mystery.csv"]
+    assert inbox.status()["waiting"] == []                  # 1.4.6: left alone, not waiting
