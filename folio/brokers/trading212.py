@@ -95,7 +95,12 @@ def drop_file_rows() -> int:
             for table in ("trades", "dividends", "cash_moves"):
                 gone += c.execute(f"DELETE FROM {table} WHERE platform_id=? AND source='csv'",  # nosec B608  # fixed names
                                   (p["id"],)).rowcount
-            gone += c.execute("DELETE FROM positions WHERE platform_id=? AND source='csv'", (p["id"],)).rowcount
+            # A holdings list read as a file (1.4.5 and earlier) left 'import' rows, and the
+            # "No longer held" button then added SET trades that change nothing for a keyed account.
+            gone += c.execute("DELETE FROM positions WHERE platform_id=? AND source IN ('csv','import')",
+                              (p["id"],)).rowcount
+            gone += c.execute("DELETE FROM trades WHERE platform_id=? AND source='manual' AND side='SET'",
+                              (p["id"],)).rowcount
     return gone
 
 
