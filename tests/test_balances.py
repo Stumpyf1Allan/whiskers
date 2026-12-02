@@ -126,3 +126,35 @@ def test_a_trading_212_file_never_goes_into_an_account_with_a_key(tmp_path, monk
     assert trading212.drop_file_rows() == 1
     assert db.scalar("SELECT source FROM trades WHERE platform_id=?", (pid,)) == "api"
     assert security.get(f"t212:{pid}") is None
+
+
+def test_a_holdings_list_left_in_a_keyed_trading_212_account_is_cleared(tmp_path):
+    # 1.4.5 and earlier read a Trading 212 export as a plain list of holdings ('import' rows),
+    # which neither the key's refresh nor "No longer held" removed.
+    from folio.importers import investments as inv
+    pid = add_platform("Trading 212 ISA", "trading212")
+    db.execute("INSERT INTO vault(ref, blob) VALUES(?, ?)", (f"t212:{pid}", b"x"))
+    with db.tx() as c:
+        iid = c.execute("INSERT INTO instruments(symbol, exchange, name) VALUES('PTEC', 'L', 'Playtech')").lastrowid
+        c.execute("INSERT INTO positions(platform_id,instrument_id,quantity,source,updated_at) "
+                  "VALUES(?,?,36.5,'import','2026-12-01')", (pid, iid))
+        c.execute("INSERT INTO trades(platform_id,instrument_id,traded_on,side,quantity,source,fp) "
+                  "VALUES(?,?,'2026-12-02','SET',0,'manual','s')", (pid, iid))
+    assert trading212.drop_file_rows() == 2
+    assert not db.scalar("SELECT COUNT(*) FROM positions WHERE platform_id=?", (pid,))
+    # and a holdings list is never taken into that account again
+    rep = inv.analyse(inv.sample_holdings_csv(), "trading 212 holdings.csv")
+    import pytest
+    with pytest.raises(Exception, match="updates itself"):
+        inv.commit(rep["token"], pid)
+
+
+def test_no_longer_held_removes_a_holding_from_a_holdings_list():
+    from folio.web import server
+    pid = add_platform("Some ISA", "other")
+    with db.tx() as c:
+        iid = c.execute("INSERT INTO instruments(symbol, exchange, name) VALUES('NG', 'L', 'National Grid')").lastrowid
+        c.execute("INSERT INTO positions(platform_id,instrument_id,quantity,source,updated_at) "
+                  "VALUES(?,?,46,'import','2026-12-01')", (pid, iid))
+    server.api_adjust(None, None, None, {"platform_id": pid, "instrument_id": iid, "quantity": 0})
+    assert not db.scalar("SELECT COUNT(*) FROM positions WHERE platform_id=?", (pid,))

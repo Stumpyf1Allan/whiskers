@@ -293,7 +293,7 @@ def import_waiting() -> dict:
             skipped.append(label)
             continue
         pid = named or rep.get("suggested_platform")
-        if rep["kind"] == "trading212" and _keyed_t212(pid):
+        if rep["kind"] in ("trading212", "holdings") and _keyed_t212(pid):
             remember(digest, label, "skipped")          # that account updates itself by its key
             skipped.append(label)
             continue

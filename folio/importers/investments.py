@@ -351,6 +351,9 @@ def commit(token: str, platform_id: int, as_of: str | None = None, columns: dict
                                "(importing it as well would count every trade twice).")
         out = import_t212(plat["id"], read_table(raw, filename))
     elif kind == "holdings":
+        if plat["provider"] == "trading212" and trading212.key_stored(plat["id"]):
+            raise ImportError_(f"{plat['name']} updates itself from Trading 212, so a list of its "
+                               "holdings isn't needed.")
         table = read_table(raw, filename)
         cols = find_columns(table.header)
         if columns:

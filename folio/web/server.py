@@ -329,7 +329,10 @@ def api_adjust(req, m, q, body):
         raise ApiError("This holding comes straight from Trading 212, so it is always what "
                        "Trading 212 says. Nothing to correct here.")
     qty = _float(b.get("quantity"), "The share count", 0)
-    if src == "manual":
+    if src == "import" and qty == 0:     # from a holdings list: nothing to rebuild it from
+        db.execute("DELETE FROM positions WHERE platform_id=? AND instrument_id=?", (pid, iid))
+        return {"ok": True, "delta": None}
+    if src in ("manual", "import"):
         db.execute("UPDATE positions SET quantity=?, updated_at=? WHERE platform_id=? AND "
                    "instrument_id=?", (qty, db.now(), pid, iid))
         return {"ok": True, "delta": None}
