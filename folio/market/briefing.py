@@ -49,6 +49,7 @@ sleeves out of band, what their own playbook, ladder and agreed steps say applie
 
 Rules:
 - Plain English, British spelling, short sentences. 70-120 words per paragraph.
+- Plain text only: no citation tags or markup. The sources are listed separately.
 - Describe and explain. Never recommend buying or selling, never predict prices. You may \
 say what the person's own rules say applies.
 - No money amounts in pounds or dollars for the person's holdings. Percentages are fine.
@@ -70,6 +71,13 @@ WRITE_TOOL = {
         "required": ["headline", "theme", "markets", "portfolio"],
     },
 }
+
+
+def _uncite(text) -> str:
+    """The model sometimes copies the search tool's citation tags into its paragraphs
+    (`<cite index="6-1,6-2">...</cite>`, or with a bracket in place of `<`): keep the words."""
+    text = re.sub(r"[<(]\s*cite\b[^>]*>", "", str(text or ""))
+    return re.sub(r"</\s*cite\s*>\)?", "", text)
 
 
 # ---------------------------------------------------------------------------- the key
@@ -243,7 +251,7 @@ def parse(resp: dict) -> dict:
     if got is None:
         cut = " (it ran out of room)" if resp.get("stop_reason") == "max_tokens" else ""
         raise RuntimeError(f"its answer wasn't in the expected shape{cut}.")
-    out = {k: re.sub(r"\s+", " ", str(got.get(k) or "")).strip() for k in ("headline", "theme", "markets", "portfolio")}
+    out = {k: re.sub(r"\s+", " ", _uncite(got.get(k))).strip() for k in ("headline", "theme", "markets", "portfolio")}
     if not (out["theme"] and out["markets"] and out["portfolio"]):
         raise RuntimeError("its answer was missing a paragraph.")
     out["sources"] = parse_sources(resp)

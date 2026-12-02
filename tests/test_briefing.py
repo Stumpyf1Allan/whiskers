@@ -103,3 +103,10 @@ def test_parse_reads_the_tool_call():
          "input": {"headline": "H", "theme": "T", "markets": "M", "portfolio": "P"}}]}
     out = briefing.parse(resp)
     assert out["theme"] == "T" and out["headline"] == "H"
+
+
+def test_citation_tags_copied_into_the_paragraphs_are_taken_out():
+    from folio.market import briefing
+    got = briefing._uncite('Rates rose. (cite index="15-1">The yield climbed above 5%.</cite> '
+                           '<cite index="6-1,6-2">The index fell.</cite> Done.')
+    assert got == "Rates rose. The yield climbed above 5%. The index fell. Done."
