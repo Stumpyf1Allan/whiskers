@@ -43,7 +43,7 @@ hiddenimports = ["sqlite3", "webbrowser", "json", "csv", "_cffi_backend", "cffi"
                  "folio.institutions.websites", "folio.inbox", "folio.reminders", "folio.engine.sections",
                  "folio.engine.builder", "folio.engine.themes", "folio.engine.xray",
                  # 1.2: the Overview's News
-                 "folio.market.news", "folio.market.briefing", "folio.engine.lens",
+                 "folio.market.news", "folio.market.briefing", "folio.market.signalcheck", "folio.engine.lens",
                  # 1.4.3: Update now and automatic updates
                  "folio.selfupdate"]
 

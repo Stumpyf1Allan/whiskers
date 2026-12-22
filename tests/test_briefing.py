@@ -91,7 +91,8 @@ def test_work_asks_again_for_just_the_json(monkeypatch):
     monkeypatch.setattr(briefing, "_post", fake_post)
     monkeypatch.setattr(briefing.security, "get", lambda ref: {"key": "k"})
     briefing._work(_facts(), "fp", "ai")
-    assert len(calls) == 3 and calls[2]["tool_choice"]["name"] == "write_big_picture"
+    assert len(calls) == 3 and "tool_choice" not in calls[2]      # the model refuses a forced tool
+    assert "write_big_picture" in calls[2]["messages"][-1]["content"]
     assert [t["name"] for t in calls[2]["tools"]] == ["write_big_picture"]
     assert briefing.state("ai")["text"]["theme"] == "T"
 

@@ -1786,7 +1786,7 @@ async function vSettings(el) {
 // Other screens' files add their own Settings panels here: { top, middle, bottom }.
 const SETTINGS_PANELS = { top: [], middle: [], bottom: [] };
 SETTINGS_PANELS.bottom.push(d => `<section class="panel"><h2>The big picture, written by Claude</h2>
-  <p class="small">Add your own Anthropic API key and Claude writes the Overview’s big picture from today’s readings and the latest news, a few times a day. It is sent the lights, signals, percentages, sleeve drift, your largest AI holdings by name and the headlines, never money amounts. Each version costs a few pence on your Anthropic account. The key stays on this ${onAndroid() ? 'phone' : 'computer'}.</p>
+  <p class="small">Add your own Anthropic API key and Claude writes the Overview’s big picture from today’s readings and the latest news, a few times a day. It is sent the lights, signals, percentages, sleeve drift, your largest AI holdings by name and the headlines, never money amounts. Each version costs a few pence on your Anthropic account. The same key runs Check signals on the AI watch, only when you press it; that sends nothing about your portfolio. The key stays on this ${onAndroid() ? 'phone' : 'computer'}.</p>
   <div class="row" style="gap:8px;align-items:end;margin-top:8px">
     <label class="field">API key<input type="password" id="set-claude-key" style="width:300px" placeholder="${d.briefing && d.briefing.enabled ? 'Saved. Paste a new one to replace it' : 'sk-ant-…'}" autocomplete="off"></label>
     <button class="btn" data-act="claude-key-save">Save</button>
@@ -2251,6 +2251,7 @@ function playbookPanels(pb, story) {
       ${story ? `<p class="narrative">${narr(story)}</p>` : ''}
       ${groups.map(([g, t]) => `<h3 style="margin-top:12px">${t}</h3><div class="sig-list">${pb.signals.filter(x => x.group === g).map(signalRow).join('')}</div>`).join('')}
       <p class="note" style="margin-top:10px">${pb.manual_updated ? `The three you fill in were last updated ${fmtDate(pb.manual_updated)}.` : 'The three you fill in are still blank.'} Update them after each earnings season: late January, April, July and October.</p>
+      ${pb.signals.some(x => x.key === 'hyperscalers') ? '<div class="row wrap" style="margin-top:8px"><button class="btn small" data-act="sig-check">Check signals</button><span class="tiny muted">Claude looks up the three AI figures. You check them before anything is saved.</span></div>' : ''}
     </section>
     <section class="panel"><h2>Your ladder</h2>
       <p class="lede">What to do depends on how far your own holdings have fallen, not on the signals. Measured on today\u2019s holdings at past prices, so money paid in never hides a fall.</p>
@@ -2298,6 +2299,86 @@ ACTS['sig-tick'] = async b => {
   const key = b.dataset.key;
   const ticked = $$(`input[data-act="sig-tick"][data-key="${key}"]`).filter(i => i.checked).map(i => i.value);
   await api(`/api/signals/${key}`, { method: 'PUT', body: { ticked } });
+  render();
+};
+
+// Check signals: Claude suggests the three hand-entered AI figures, with sources. Nothing is
+// saved until you press Save, and then only the ones ticked, as they stand in the boxes.
+const SIG_CHECKS = [['hyperscalers', 'Hyperscalers guiding capex flat or down'],
+  ['nvda_dc', 'Nvidia data-centre growth, year on year'], ['mag7', 'Magnificent Seven share of the S&P 500']];
+
+ACTS['sig-check'] = async b => {
+  const r = await busy(b, () => api('/api/signal-check', { method: 'POST', body: {} }));
+  if (r) showSigCheck(r);
+};
+ACTS['sig-check-again'] = async b => {
+  const r = await busy(b, () => api('/api/signal-check', { method: 'POST', body: { again: true } }));
+  if (r) showSigCheck(r);
+};
+
+function showSigCheck(r) {
+  clearTimeout(S.sigCheckTimer);
+  const again = '<button class="btn" data-act="sig-check-again">Check again</button>';
+  let body, foot = '<button class="btn" data-act="close">Close</button>';
+  if (!r.enabled) {
+    body = '<p>This needs your own Anthropic API key. Add it in Settings, under \u201cThe big picture, written by Claude\u201d, then press Check signals again.</p>';
+  } else if (r.running) {
+    body = '<p><span class="spin-sm" aria-hidden="true"></span>Claude is searching for the latest figures. This can take a few minutes.</p><p class="small muted">You can close this and carry on. Press Check signals again to come back to it.</p>';
+    S.sigCheckTimer = setTimeout(pollSigCheck, 3000);
+  } else if (r.problem || !r.result) {
+    body = `<p class="warnline">Claude couldn\u2019t check them: ${esc(r.problem || 'no answer yet.')}</p><p class="small muted">Your saved figures haven\u2019t changed.</p>`;
+    foot += again;
+  } else {
+    body = `<p class="small">Checked ${ago(r.checked_at)}. Claude can get things wrong, so open a source before you accept a figure. Untick any you don\u2019t want to save.</p>
+      <div class="sig-list">${SIG_CHECKS.map(([k, t]) => sigCheckRow(k, t, r.result[k], r.saved[k])).join('')}</div>`;
+    foot += again + '<button class="btn primary" data-act="sig-check-save">Save the ticked ones</button>';
+  }
+  openModal({ title: 'Check signals', body: `<div id="sigcheck">${body}</div>`, foot });
+}
+
+async function pollSigCheck() {
+  if (!$('#sigcheck') || $('#modal').hidden) return;
+  let r = null;
+  try { r = await api('/api/signal-check'); } catch {}
+  if (!$('#sigcheck') || $('#modal').hidden) return;         // closed while asking
+  if (r && !r.running) showSigCheck(r); else S.sigCheckTimer = setTimeout(pollSigCheck, 3000);
+}
+
+function sigCheckRow(key, title, got, saved) {
+  const links = list => list.length
+    ? `Sources: ${list.map(x => { let h = x.url; try { h = new URL(x.url).hostname.replace(/^www\./, ''); } catch {} return `<a href="${esc(x.url)}" rel="noopener noreferrer" title="${esc(x.title)}">${esc(h)}</a>`; }).join(' \u00b7 ')}`
+    : '<span class="warnline">No source found. Check this one yourself.</span>';
+  const now = !saved || !known(saved.value) ? 'Nothing saved yet'
+    : `Saved now: ${key === 'hyperscalers' ? `${saved.value} of 4${(saved.ticked || []).length ? ` (${esc(saved.ticked.join(', '))})` : ''}` : `${saved.value}%`}${saved.updated ? `, ${fmtDate(saved.updated)}` : ''}`;
+  const words = { up: 'guiding up', flat_or_down: 'guiding flat or down', unclear: 'couldn\u2019t tell' };
+  const inner = key === 'hyperscalers'
+    ? `<div class="tiny muted" style="margin-top:4px">Tick each company guiding flat or down.</div>${got.companies.map(c => `<div style="margin-top:8px"><label class="row small"><input type="checkbox" class="sc-company" value="${esc(c.company)}" ${c.guidance === 'flat_or_down' ? 'checked' : ''}> <b>${esc(c.company)}</b> <span class="${c.guidance === 'unclear' ? 'warnline' : 'muted'}">${words[c.guidance]}</span></label>
+        <div class="small">${esc(c.detail)}</div><div class="tiny muted">${links(c.sources)}</div></div>`).join('')}`
+    : `<div class="row" style="margin-top:6px"><input type="number" step="0.1" id="sc-${key}" value="${known(got.value) ? got.value : ''}" style="width:110px" aria-label="${esc(title)}"> % <span class="tiny warnline" id="sc-msg-${key}">${known(got.value) ? '' : 'No figure found'}</span></div>
+      <div class="small" style="margin-top:4px">${esc(got.detail)}</div><div class="tiny muted">${links(got.sources)}</div>`;
+  return `<div class="sig"><div class="spread"><b>${esc(title)}</b><label class="row small nowrap"><input type="checkbox" id="sc-use-${key}" ${got.sure ? 'checked' : ''}> Save this</label></div>
+    <div class="tiny muted">${now}</div>${inner}</div>`;
+}
+
+ACTS['sig-check-save'] = async b => {
+  const todo = [];
+  for (const [key] of SIG_CHECKS) {
+    if (!$(`#sc-use-${key}`).checked) continue;
+    if (key === 'hyperscalers') todo.push([key, { ticked: $$('.sc-company').filter(i => i.checked).map(i => i.value) }]);
+    else {
+      const value = $(`#sc-${key}`).value;
+      if (value === '') { $(`#sc-msg-${key}`).textContent = 'Type a figure, or untick \u201cSave this\u201d.'; $(`#sc-${key}`).focus(); return; }
+      todo.push([key, { value }]);
+    }
+  }
+  if (!todo.length) { toast('Nothing is ticked, so nothing was saved.'); return; }
+  const ok = await busy(b, async () => {
+    for (const [key, body] of todo) await api(`/api/signals/${key}`, { method: 'PUT', body });
+    return true;
+  });
+  if (!ok) return;
+  closeModal();
+  toast(todo.length === 1 ? 'One signal saved.' : `${todo.length} signals saved.`);
   render();
 };
 

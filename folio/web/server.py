@@ -26,7 +26,7 @@ from .. import android, config, db, inbox, net, security, selfupdate, sync, upda
 from ..brokers import freetrade, monzo, symbols, trading212
 from ..engine import (allocation, export, isa, lens, mathx, narrative, plan, playbook, portfolio, rules, sample,
                       sections, signals, stress, themes)
-from ..market import briefing, catalogue, news, sources, store
+from ..market import briefing, catalogue, news, signalcheck, sources, store
 
 STATIC = pathlib.Path(__file__).resolve().parent / "static"
 
@@ -1055,6 +1055,22 @@ def api_briefing_key(req, m, q, body):
     return briefing.state()
 
 
+# ============================================================================ check signals
+
+@route("GET", "/api/signal-check")
+def api_signal_check(req, m, q, body):
+    """Claude's suggestions for the hand-entered signals, beside what is saved now. Saving
+    one is a separate step: PUT /api/signals/{key}, as if it had been typed in."""
+    saved = playbook.manual_values()
+    return {**signalcheck.state(), "saved": {k: saved.get(k) for k in signalcheck.KEYS}}
+
+
+@route("POST", "/api/signal-check")
+def api_signal_check_start(req, m, q, body):
+    signalcheck.start(again=bool((body or {}).get("again")))
+    return api_signal_check(req, m, q, body)
+
+
 # ============================================================================ updates, links
 
 @route("GET", "/api/update")
@@ -1217,7 +1233,7 @@ def api_sync_stop(req, m, q, body):
 
 
 #: Requests that change nothing the phone's copy holds, or that look after it themselves.
-_NOT_A_CHANGE = ("/api/sync", "/api/news", "/api/briefing", "/api/update", "/api/refresh", "/api/open-", "/api/check-symbol",
+_NOT_A_CHANGE = ("/api/sync", "/api/news", "/api/briefing", "/api/signal-check", "/api/update", "/api/refresh", "/api/open-", "/api/check-symbol",
                  "/api/retirement/what-if", "/api/import/analyse", "/api/inbox/open",
                  "/api/plan/build", "/api/allocation/new-money")
 

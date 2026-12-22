@@ -206,11 +206,11 @@ def refresh(f: dict, key: str = "ai", force: bool = False) -> bool:
     return True
 
 
-def _post(body: dict, key: str) -> dict:
+def _post(body: dict, key: str, timeout: int = 120) -> dict:
     req = urllib.request.Request(API, data=json.dumps(body).encode("utf-8"), method="POST", headers={
         "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=120) as r:  # nosec B310  # Anthropic's fixed https address
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # nosec B310  # Anthropic's fixed https address
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
         try:
@@ -299,10 +299,9 @@ def _work(f: dict, fp: str, lens: str = "ai") -> None:
         whole = dict(resp, content=content)
         try:
             out = parse(whole)
-        except RuntimeError:               # no answer handed over: ask once, and make it use the tool
+        except RuntimeError:               # no answer handed over: ask once more, by name
             db.log("briefing.reply", _describe(whole))
             body["tools"] = [WRITE_TOOL]
-            body["tool_choice"] = {"type": "tool", "name": WRITE_TOOL["name"]}
             body["messages"] = body["messages"][:1] + [
                 {"role": "assistant", "content": _text(whole).strip() or "(no text)"},
                 {"role": "user", "content": "Now hand over the finished big picture with the "
