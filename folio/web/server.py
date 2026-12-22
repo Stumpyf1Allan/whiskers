@@ -1030,10 +1030,10 @@ def api_lens(req, m, q, body):
 
 @route("GET", "/api/briefing")
 def api_briefing(req, m, q, body):
-    """Claude's big picture, if this device has a key. Answers at once from what is kept and
-    writes a fresh one in the background when due (`refresh=1` is the Rewrite button)."""
+    """Claude's big picture, if this device has a key. Answers at once from what is kept.
+    Writes one in the background only when its button was pressed (`refresh=1`)."""
     key = q.get("lens") or "ai"
-    if not briefing.has_key():
+    if q.get("refresh") != "1" or not briefing.has_key():
         return briefing.state(key)
     pos, tot, alloc, exp, market, warns, back, pb, ht = _everything()
     try:
@@ -1041,8 +1041,7 @@ def api_briefing(req, m, q, body):
     except ValueError as e:
         raise ApiError(str(e))
     heads = news.state().get("items", []) if config.settings.get("show_news", True) else []
-    briefing.refresh(briefing.facts(market, pb, exp, alloc, warns, heads, focus), key,
-                     force=q.get("refresh") == "1")
+    briefing.write(briefing.facts(market, pb, exp, alloc, warns, heads, focus), key)
     return briefing.state(key)
 
 
