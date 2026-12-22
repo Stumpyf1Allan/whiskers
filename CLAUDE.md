@@ -42,7 +42,7 @@ Only two branches live on GitHub:
 | `folio/engine/` | The calculations: `portfolio`, `allocation`, `rules` (caps, parachute steps), `plan` (plan files), `builder` (the plan builder), `sections`, `retirement`, `pensions`, `statepension`, `mortgage`, `themes`, `signals`, `lens` (the Overview's buttons: main watch, whole market, your portfolio, top sectors), `classify`, `xray`, `stress`, `export`, `ukrules` (dated UK figures, with sources) |
 | `folio/updates.py`, `selfupdate.py` | Finding, downloading and verifying a new version; on Windows one-.exe copies, `selfupdate.start_auto()` checks every 3 h and replaces the exe once the page has been idle 2 min (setting `auto_install_updates`). From 1.4.5 Windows and Mac copies need `latest.json.sig`, signed on the owner's PC with `tools/sign_update.py` (public keys in `config.UPDATE_PUBLIC_KEYS`) |
 | `folio/brokers/` | Trading 212, Freetrade, Monzo. Read-only: a test fails if an order call appears |
-| `folio/market/` | Prices: `sources.py`, `store.py`, `catalogue.py` (the series); `news.py` (the Overview's News: five outlets' feeds, grouped and ranked, kept in the device-only `news` table); `briefing.py` (the big picture written by Claude with the owner's own API key, per lens, device-only `briefings` table; never sends amounts) |
+| `folio/market/` | Prices: `sources.py`, `store.py`, `catalogue.py` (the series); `news.py` (the Overview's News: five outlets' feeds, grouped and ranked, kept in the device-only `news` table); `briefing.py` (the big picture written by Claude with the owner's own API key, per lens, device-only `briefings` table; never sends amounts); `signalcheck.py` (Check signals: Claude suggests the three hand-entered AI signals with sources; never saves them itself) |
 | `folio/importers/`, `inbox.py`, `reminders.py` | Files in, the statements folder, the monthly reminder |
 | `folio/institutions/` | The list of UK and South African firms |
 | `folio/web/server.py` | The HTTP server, `@route`, `ApiError`, `SETTABLE` (settings the page may change) |
@@ -51,7 +51,7 @@ Only two branches live on GitHub:
 | `android/` | The Android app (`android/RELEASE.md`) |
 | `build/` | `whiskers.spec` (PyInstaller: add new modules to `hiddenimports`), `build_windows.bat`, `build_macos.sh` |
 | `.github/workflows/` | `release.yml` (Windows and Mac builds for a `v*` tag), `android.yml` (phone build on a push to `main` touching `folio/` or `android/`). Every action is pinned to a commit SHA |
-| `tests/` | pytest: `test_whiskers.py` (core), `test_sections.py` (1.1), `test_news.py` (1.2), `test_briefing.py` (1.3), `test_sync.py` (1.4 two-way sync), `test_updates.py` (updates and self-update), `test_balances.py` (1.4.6 statement balances) |
+| `tests/` | pytest: `test_whiskers.py` (core), `test_sections.py` (1.1), `test_news.py` (1.2), `test_briefing.py` (1.3), `test_signalcheck.py` (Check signals), `test_sync.py` (1.4 two-way sync), `test_updates.py` (updates and self-update), `test_balances.py` (1.4.6 statement balances) |
 
 ## Running and testing
 

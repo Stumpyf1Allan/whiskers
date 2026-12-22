@@ -206,11 +206,11 @@ def refresh(f: dict, key: str = "ai", force: bool = False) -> bool:
     return True
 
 
-def _post(body: dict, key: str) -> dict:
+def _post(body: dict, key: str, timeout: int = 120) -> dict:
     req = urllib.request.Request(API, data=json.dumps(body).encode("utf-8"), method="POST", headers={
         "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=120) as r:  # nosec B310  # Anthropic's fixed https address
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # nosec B310  # Anthropic's fixed https address
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
         try:
