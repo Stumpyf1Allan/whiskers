@@ -37,8 +37,20 @@ def test_key_is_checked_and_kept_in_the_vault():
 
 
 def test_nothing_is_written_without_a_key():
-    assert briefing.refresh(_facts(), "ai", force=True) is False
+    assert briefing.write(_facts(), "ai") is False
     assert briefing.state()["enabled"] is False
+
+
+def test_looking_at_a_lens_never_writes_only_the_button_does(monkeypatch):
+    from folio.web import server
+    asked = []
+    monkeypatch.setattr(briefing, "has_key", lambda: True)
+    monkeypatch.setattr(briefing, "write", lambda f, key: asked.append(key))
+    for key in ("ai", "market", "portfolio"):
+        assert server.api_briefing(None, None, {"lens": key}, None)["text"] is None
+    assert asked == []
+    server.api_briefing(None, None, {"lens": "market", "refresh": "1"}, None)
+    assert asked == ["market"]
 
 
 def test_parse_takes_the_last_json_and_the_sources():
@@ -90,7 +102,7 @@ def test_work_asks_again_for_just_the_json(monkeypatch):
 
     monkeypatch.setattr(briefing, "_post", fake_post)
     monkeypatch.setattr(briefing.security, "get", lambda ref: {"key": "k"})
-    briefing._work(_facts(), "fp", "ai")
+    briefing._work(_facts(), "ai")
     assert len(calls) == 3 and "tool_choice" not in calls[2]      # the model refuses a forced tool
     assert "write_big_picture" in calls[2]["messages"][-1]["content"]
     assert [t["name"] for t in calls[2]["tools"]] == ["write_big_picture"]

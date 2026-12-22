@@ -7,13 +7,12 @@ fixed-rule version from `engine/narrative.py`, so the family's copies are unchan
 What is sent: the lights, signals, percentages, sleeve drift, the names of the largest AI
 holdings and the day's headlines. Never money amounts: anything the engine wraps in
 [[ ]] is replaced before it leaves the device. Claude may also search the web for the
-latest news. The result is kept per lens in the device-only `briefings` table and rewritten only when
-the readings have changed and the last one is a few hours old, or when asked.
+latest news. The result is kept per lens in the device-only `briefings` table. It is only ever written
+when the owner presses the button for that lens, never on its own: each one costs money.
 """
 from __future__ import annotations
 
 import datetime as dt
-import hashlib
 import json
 import re
 import threading
@@ -25,8 +24,7 @@ from .. import db, security
 KEY_REF = "claude_api"
 MODEL = "claude-sonnet-5-5"
 API = "https://api.anthropic.com/v1/messages"
-REWRITE_AFTER = 4 * 3600          # seconds: the readings changed and the last one is this old
-FORCE_GAP = 120                   # seconds: the Rewrite button, not more often than this
+REWRITE_GAP = 120                 # seconds: the Rewrite button, not more often than this
 SEARCHES = 4
 
 _lock = threading.Lock()
@@ -145,12 +143,6 @@ def facts(market: dict, pb: dict | None, exp: dict, alloc: dict, warns: list[dic
     return out
 
 
-def _fingerprint(f: dict) -> str:
-    keep = {k: v for k, v in f.items() if k != "headlines"}
-    keep["headlines"] = [h["title"] for h in f.get("headlines", [])[:3]]
-    return hashlib.sha256(json.dumps(keep, sort_keys=True, default=str).encode()).hexdigest()[:16]
-
-
 # ---------------------------------------------------------------------------- storage
 
 def _load(key: str) -> dict:
@@ -182,27 +174,18 @@ def _age(iso: str | None) -> float | None:
 
 # ---------------------------------------------------------------------------- writing
 
-def refresh(f: dict, key: str = "ai", force: bool = False) -> bool:
-    """Start writing in the background if it is due. True if started."""
+def write(f: dict, key: str = "ai") -> bool:
+    """Start writing in the background, because the owner asked. True if started."""
     if not has_key():
         return False
     with _lock:
         if key in _state["writing"]:
             return False
-        old = _load(key)
-        age, fail_age = _age(old.get("written_at")), _age(old.get("failed_at"))
-        last = min((a for a in (age, fail_age) if a is not None), default=None)
-        fp = _fingerprint(f)
-        if force:
-            if last is not None and last < FORCE_GAP:
-                return False
-        elif old.get("error"):
-            if fail_age is not None and fail_age < 30 * 60:
-                return False
-        elif age is not None and (old.get("fingerprint") == fp or age < REWRITE_AFTER):
+        age = _age(_load(key).get("written_at"))
+        if age is not None and age < REWRITE_GAP:
             return False
         _state["writing"].add(key)
-    threading.Thread(target=_work, args=(f, fp, key), daemon=True, name="briefing").start()
+    threading.Thread(target=_work, args=(f, key), daemon=True, name="briefing").start()
     return True
 
 
@@ -276,7 +259,7 @@ def _describe(resp: dict) -> dict:
             "text_end": _text(resp)[-600:]}
 
 
-def _work(f: dict, fp: str, lens: str = "ai") -> None:
+def _work(f: dict, lens: str = "ai") -> None:
     try:
         key = (security.get(KEY_REF) or {}).get("key")
         body = {"model": MODEL, "max_tokens": 4000, "system": SYSTEM,
@@ -315,7 +298,7 @@ def _work(f: dict, fp: str, lens: str = "ai") -> None:
                 raise RuntimeError(f"{e} (Claude stopped with {d['stop_reason']}; "
                                    f"sent {', '.join(d['blocks']) or 'nothing'})") from None
             out["sources"] = parse_sources(whole) or out["sources"]
-        _save(lens, dict(out, fingerprint=fp, written_at=db.now(), error="", failed_at=None))
+        _save(lens, dict(out, written_at=db.now(), error="", failed_at=None))
     except Exception as e:
         old = _load(lens)
         _save(lens, dict(old, error=str(e)[:300], failed_at=db.now()))

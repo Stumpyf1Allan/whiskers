@@ -327,7 +327,6 @@ function toggleHide() {
 
 async function startRefresh(force = false) {
   loadNews(true);
-  setTimeout(() => loadBriefing(false), 20000);
   try {
     await api('/api/refresh', { method: 'POST', body: { force } });
     pollRefresh();
@@ -648,6 +647,8 @@ ACTS.lens = async (b, e) => {
   if (bp) bp.innerHTML = bigPictureInner(key === (S.lensMain || {}).key ? S.mainPicture : v.big_picture, S.lensTitle);
   const upd = $('#bigpic-upd');
   if (upd) upd.textContent = '';
+  const ask = $('#bigpic-ask');
+  if (ask) ask.innerHTML = '';
   loadBriefing(false);
 };
 
@@ -655,6 +656,7 @@ function bigPicture(b) {
   if (!b) return '';
   S.mainPicture = b;
   return `<section class="panel" id="bigpic"><div class="spread"><h2>The big picture</h2><span class="tiny muted" id="bigpic-upd"></span></div>
+    <div id="bigpic-ask"></div>
     <div id="bigpic-body">${bigPictureInner(b)}</div>
   </section>`;
 }
@@ -666,18 +668,21 @@ function bigPictureInner(b, title) {
     <p class="note" style="margin-top:10px">Written from today’s readings by fixed rules. Not advice.</p>`;
 }
 
-// Claude's version replaces the fixed-rule one when this device has a key. The Overview never
-// waits for it: the rule-based text shows first and is swapped when Claude's arrives.
+// Claude's version replaces the fixed-rule one when this device has a key and the owner has
+// pressed the button for that lens (`refresh`). Otherwise this only shows what is already kept.
 async function loadBriefing(refresh) {
   clearTimeout(S.briefTimer);
   if (!$('#bigpic-body')) return;
   let r;
   const lens = S.lens || 'ai';
-  try { r = await api('/api/briefing?lens=' + encodeURIComponent(lens) + (refresh ? '&refresh=1' : '')); } catch { return; }
+  try { r = await api('/api/briefing?lens=' + encodeURIComponent(lens) + (refresh ? '&refresh=1' : '')); }
+  catch (e) { if (refresh) { toast(e.message, true); loadBriefing(false); } return; }
   const body = $('#bigpic-body'), upd = $('#bigpic-upd');
   if (!body || !r.enabled || (S.lens || 'ai') !== lens) return;
   if (!r.text && upd) upd.textContent = '';
   const theme = S.lensTitle || 'The AI trade';
+  const ask = $('#bigpic-ask');
+  if (ask) ask.innerHTML = r.text || r.writing ? '' : `<button class="btn primary" style="margin-top:12px" data-act="brief-rewrite">${r.problem ? 'Try again' : 'Write the big picture with Claude'}</button>`;
   if (r.text) {
     const t = r.text;
     body.innerHTML = `${t.headline ? `<p style="margin:10px 0 0"><b>${esc(t.headline)}</b></p>` : ''}
@@ -688,12 +693,10 @@ async function loadBriefing(refresh) {
       <div class="spread" style="margin-top:10px"><p class="note" style="margin:0">Written by Claude from today’s readings and the latest news. It can get things wrong. Not advice.</p>
       <button class="btn small" data-act="brief-rewrite">${r.writing ? '<span class="spin-sm" aria-hidden="true"></span>Writing…' : 'Rewrite now'}</button></div>`;
   }
-  if (upd) upd.textContent = r.writing ? 'Claude is writing a fresh version… please wait'
+  if (upd) upd.textContent = r.writing ? 'Claude is writing… please wait'
     : r.problem ? (r.text ? `Couldn’t rewrite: ${r.problem}` : `Claude couldn’t write it: ${r.problem}`)
     : r.written_at ? `Written ${ago(r.written_at)}` : '';
   if (upd && r.writing) upd.insertAdjacentHTML('afterbegin', '<span class="spin-sm" aria-hidden="true"></span>');
-  if (upd && r.problem && !r.text && !r.writing)
-    upd.insertAdjacentHTML('beforeend', ' <button class="btn small" data-act="brief-rewrite">Try again</button>');
   wire($('#bigpic'));
   S.briefTimer = setTimeout(() => loadBriefing(false), r.writing ? 5000 : 30 * 60 * 1000);
 }
@@ -707,7 +710,7 @@ document.addEventListener('whiskers:rendered', () => {
 });
 ACTS['brief-rewrite'] = async b => { b.disabled = true; b.innerHTML = '<span class="spin-sm" aria-hidden="true"></span>Writing…'; await loadBriefing(true); };
 
-ACTS['claude-key-save'] = async b => { await busy(b, async () => { await api('/api/briefing/key', { method: 'POST', body: { key: $('#set-claude-key').value } }); toast('Saved. The big picture will be rewritten shortly.'); render(); }); };
+ACTS['claude-key-save'] = async b => { await busy(b, async () => { await api('/api/briefing/key', { method: 'POST', body: { key: $('#set-claude-key').value } }); toast('Saved. Press the button under The big picture when you want one written.'); render(); }); };
 ACTS['claude-key-clear'] = async b => { await busy(b, async () => { await api('/api/briefing/key', { method: 'POST', body: { key: '' } }); toast('Removed.'); render(); }); };
 
 // News: the day's five biggest business stories. Drawn after the Overview is on screen, so
@@ -1786,7 +1789,7 @@ async function vSettings(el) {
 // Other screens' files add their own Settings panels here: { top, middle, bottom }.
 const SETTINGS_PANELS = { top: [], middle: [], bottom: [] };
 SETTINGS_PANELS.bottom.push(d => `<section class="panel"><h2>The big picture, written by Claude</h2>
-  <p class="small">Add your own Anthropic API key and Claude writes the Overview’s big picture from today’s readings and the latest news, a few times a day. It is sent the lights, signals, percentages, sleeve drift, your largest AI holdings by name and the headlines, never money amounts. Each version costs a few pence on your Anthropic account. The same key runs Check signals on the AI watch, only when you press it; that sends nothing about your portfolio. The key stays on this ${onAndroid() ? 'phone' : 'computer'}.</p>
+  <p class="small">Add your own Anthropic API key and Claude writes the Overview’s big picture from today’s readings and the latest news. It writes only when you press the button, one tab at a time. It is sent the lights, signals, percentages, sleeve drift, your largest AI holdings by name and the headlines, never money amounts. Each version costs a few pence on your Anthropic account. The same key runs Check signals on the AI watch, only when you press it; that sends nothing about your portfolio. The key stays on this ${onAndroid() ? 'phone' : 'computer'}.</p>
   <div class="row" style="gap:8px;align-items:end;margin-top:8px">
     <label class="field">API key<input type="password" id="set-claude-key" style="width:300px" placeholder="${d.briefing && d.briefing.enabled ? 'Saved. Paste a new one to replace it' : 'sk-ant-…'}" autocomplete="off"></label>
     <button class="btn" data-act="claude-key-save">Save</button>
