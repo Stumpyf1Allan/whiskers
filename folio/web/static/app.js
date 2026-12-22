@@ -336,7 +336,9 @@ async function startRefresh(force = false) {
 async function pollRefresh() {
   clearTimeout(S.refreshTimer);
   let st;
-  try { st = await api('/api/refresh'); } catch { return; }
+  try { st = await api('/api/refresh'); } catch { document.documentElement.classList.remove('refreshing'); return; }
+  // While it runs, a coin turns beside each headline figure (styles.css, .refreshing).
+  document.documentElement.classList.toggle('refreshing', !!st.running);
   const el = $('#refresh-status');
   if (st.running) {
     S.wasRunning = true;
